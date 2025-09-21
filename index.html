@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meu Diário de Refeições • MVP com Macros + Alertas + Gráficos + Modelos</title>
+  <style>
+    :root{--bg:#0f1115;--card:#171a21;--muted:#9aa3af;--accent:#22c55e;--accent2:#60a5fa;--danger:#ef4444;--text:#e5e7eb;--line:#ffffff1a}
+    *{box-sizing:border-box}
+    html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto}
+    header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,#0f1115,#0f1115cc);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+    .container{max-width:1060px;margin:auto;padding:16px}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .title{font-weight:800;font-size:18px;margin:0}
+    .spacer{flex:1}
+    button,select,input,textarea{background:#0c0f14;border:1px solid var(--line);color:var(--text);padding:10px;border-radius:12px}
+    button{cursor:pointer;font-weight:700}
+    button.primary{background:linear-gradient(90deg,var(--accent),#34d399);border:none;color:#062e13}
+    button.ghost{background:#ffffff0f}
+    button.danger{background:linear-gradient(90deg,#f87171,#ef4444);border:none;color:#2e0707}
+    main{display:grid;grid-template-columns:1fr;gap:16px}
+    @media(min-width:1080px){main{grid-template-columns:380px 1fr}}
+    .card{background:linear-gradient(180deg,#171a21,#14171d);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 40px #00000055}
+    .card h2{margin:0 0 8px;font-size:16px}
+    .card .content{padding:14px}
+    label{font-size:12px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .list{display:flex;flex-direction:column}
+    .item{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:12px;border-bottom:1px dashed var(--line)}
+    .item:last-child{border-bottom:none}
+    .name{font-weight:700}
+    .meta{color:var(--muted);font-size:12px}
+    .totals{display:flex;gap:10px;flex-wrap:wrap}
+    .chip{background:#ffffff10;border:1px solid var(--line);padding:6px 10px;border-radius:999px;font-size:12px}
+    .right{display:flex;gap:8px}
+    .empty{padding:20px;color:var(--muted);text-align:center}
+    .hint{font-size:12px;color:var(--muted)}
+    .bar{height:8px;border-radius:999px;background:#ffffff1a;overflow:hidden}
+    .bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));width:0%}
+    canvas{width:100%;height:220px;background:#0c0f14;border:1px solid var(--line);border-radius:12px}
+    .badge{font-size:11px;padding:4px 8px;border-radius:999px;background:#ffffff12;border:1px solid #ffffff22}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container row">
+      <h1 class="title">🍽️ Meu Diário de Refeições</h1>
+      <div class="spacer"></div>
+      <input type="date" id="dia"/>
+      <button class="ghost" id="semanaBtn">Resumo semanal</button>
+      <button class="ghost" id="exportCsv">Exportar CSV</button>
+      <button class="ghost" id="exportJson">Exportar JSON</button>
+      <input type="file" id="importJson" accept="application/json" hidden>
+      <button class="ghost" id="importBtn">Importar</button>
+      <button class="danger" id="apagarDia">Apagar dia</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="content">
+        <h2>Metas do dia (editáveis)</h2>
+        <div class="grid3">
+          <div>
+            <label>Calorias (kcal)</label>
+            <input id="metaK" type="number" value="1800">
+          </div>
+          <div>
+            <label>Proteína (g)</label>
+            <input id="metaP" type="number" value="180">
+          </div>
+          <div>
+            <label>Carbo (g)</label>
+            <input id="metaC" type="number" value="140">
+          </div>
+          <div>
+            <label>Gordura (g)</label>
+            <input id="metaF" type="number" value="55">
+          </div>
+          <div class="row" style="grid-column:1/-1;gap:8px">
+            <button class="ghost" id="pedirNotif">Ativar alertas</button>
+            <button class="ghost" id="agendarHoje">Agendar alertas do dia</button>
+            <span class="badge" id="notifStatus">Notificações: inativas</span>
+          </div>
+          <div style="grid-column:1/-1" class="hint">As barras abaixo mostram o progresso. Os alertas lembram os horários das suas refeições.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="content">
+        <h2>Adicionar refeição</h2>
+        <div class="grid">
+          <div>
+            <label>Nome</label>
+            <input id="nome" placeholder="Ex: Omelete com queijo"/>
+          </div>
+          <div>
+            <label>Categoria</label>
+            <select id="cat">
+              <option>Café</option>
+              <option>Almoço</option>
+              <option>Janta</option>
+              <option>Lanche</option>
+            </select>
+          </div>
+          <div>
+            <label>Hora</label>
+            <input id="hora" type="time">
+          </div>
+          <div>
+            <label>Calorias (kcal)</label>
+            <input id="kcal" type="number" min="0" inputmode="numeric" placeholder="ex: 320">
+          </div>
+        </div>
+        <div class="grid3" style="margin-top:10px">
+          <div>
+            <label>Proteína (g)</label>
+            <input id="prot" type="number" min="0" step="0.1" placeholder="ex: 25">
+          </div>
+          <div>
+            <label>Carbo (g)</label>
+            <input id="carb" type="number" min="0" step="0.1" placeholder="ex: 30">
+          </div>
+          <div>
+            <label>Gordura (g)</label>
+            <input id="fat" type="number" min="0" step="0.1" placeholder="ex: 10">
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <label>Observações</label>
+          <textarea id="obs" rows="2" placeholder="opcional"></textarea>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button class="ghost quick" data-n="Café preto" data-c="Café" data-k="0" data-p="0" data-b="0" data-f="0">+ Café preto</button>
+            <button class="ghost quick" data-n="Água 300ml" data-c="Lanche" data-k="0" data-p="0" data-b="0" data-f="0">+ Água</button>
+            <button class="ghost quick" data-n="Fruta" data-c="Lanche" data-k="80" data-p="0" data-b="20" data-f="0">+ Fruta</button>
+          </div>
+          <div class="spacer"></div>
+          <button class="primary" id="add">Salvar</button>
+        </div>
+        <div class="hint" style="margin-top:8px">Tudo fica salvo <b>só no seu aparelho</b> (localStorage). Você pode exportar/backup quando quiser.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="content">
+        <h2>Modelos de dieta</h2>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <select id="modeloSel"></select>
+          <button class="primary" id="aplicarModelo">Aplicar modelo</button>
+          <button class="ghost" id="salvarModelo">Salvar dia como modelo…</button>
+          <button class="danger" id="excluirModelo">Excluir modelo</button>
+          <span class="hint">Use modelos pra alternar entre cutting, manutenção, viagem etc.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="content">
+        <h2>Progresso do dia</h2>
+        <div class="totals" id="totaisCaps">
+          <div style="flex:1">
+            <div class="row" style="justify-content:space-between"><span class="meta">Calorias</span><span id="capK">0 / 1800</span></div>
+            <div class="bar"><i id="barK"></i></div>
+          </div>
+          <div style="flex:1">
+            <div class="row" style="justify-content:space-between"><span class="meta">Proteína</span><span id="capP">0 / 180 g</span></div>
+            <div class="bar"><i id="barP"></i></div>
+          </div>
+          <div style="flex:1">
+            <div class="row" style="justify-content:space-between"><span class="meta">Carbo</span><span id="capC">0 / 140 g</span></div>
+            <div class="bar"><i id="barC"></i></div>
+          </div>
+          <div style="flex:1">
+            <div class="row" style="justify-content:space-between"><span class="meta">Gordura</span><span id="capF">0 / 55 g</span></div>
+            <div class="bar"><i id="barF"></i></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="content">
+        <h2>Refeições do dia</h2>
+        <div id="totais" class="totals" hidden></div>
+        <div id="lista" class="list"></div>
+        <div id="vazio" class="empty" hidden>Nenhuma refeição ainda. Comece registrando acima.</div>
+      </div>
+    </section>
+
+    <section class="card" id="semana" hidden>
+      <div class="content">
+        <h2>Resumo dos últimos 7 dias</h2>
+        <div id="semanaLista" class="list"></div>
+        <div style="margin-top:14px">
+          <canvas id="chartK"></canvas>
+          <div class="hint" style="margin-top:6px">Gráfico: calorias diárias (últimos 7 dias). As linhas de macros aparecem quando houver dados suficientes.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Feito com HTML+JS puro. Instale como atalho na tela inicial do celular via menu do navegador.
+  </footer>
+
+<script>
+  const $ = (q)=>document.querySelector(q)
+  const fmtTime = (t)=> t || new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
+  const todayISO = ()=> new Date().toISOString().slice(0,10)
+
+  const dia = $('#dia');
+  const nome = $('#nome');
+  const cat = $('#cat');
+  const hora = $('#hora');
+  const kcal = $('#kcal');
+  const prot = $('#prot');
+  const carb = $('#carb');
+  const fat = $('#fat');
+  const obs = $('#obs');
+  const lista = $('#lista');
+  const vazio = $('#vazio');
+  const totais = $('#totais');
+  const semanaSec = $('#semana');
+  const semanaLista = $('#semanaLista');
+  const chartK = $('#chartK');
+
+  const metaK = $('#metaK');
+  const metaP = $('#metaP');
+  const metaC = $('#metaC');
+  const metaF = $('#metaF');
+  const capK = $('#capK');
+  const capP = $('#capP');
+  const capC = $('#capC');
+  const capF = $('#capF');
+  const barK = $('#barK');
+  const barP = $('#barP');
+  const barC = $('#barC');
+  const barF = $('#barF');
+
+  const modeloSel = $('#modeloSel');
+
+  const pedirNotifBtn = $('#pedirNotif');
+  const agendarHojeBtn = $('#agendarHoje');
+  const notifStatus = $('#notifStatus');
+
+  // Estado
+  dia.value = todayISO();
+  hora.value = fmtTime().slice(0,5);
+
+  const KEY = 'meudiario_refeicoes_v3';
+  const KEY_MODELOS = 'meudiario_modelos_v1';
+  const db = {
+    load(){ try{ return JSON.parse(localStorage.getItem(KEY))||{} }catch(e){ return {} } },
+    save(data){ localStorage.setItem(KEY, JSON.stringify(data)) }
+  }
+  const modelosStore = {
+    load(){ try{ return JSON.parse(localStorage.getItem(KEY_MODELOS))||{} }catch(e){ return {} } },
+    save(data){ localStorage.setItem(KEY_MODELOS, JSON.stringify(data)) }
+  }
+
+  function getDiaData(d){
+    const data = db.load();
+    return data[d]||[];
+  }
+  function setDiaData(d, arr){
+    const data = db.load();
+    data[d] = arr;
+    db.save(data);
+  }
+
+  function clampPct(n){ return Math.max(0, Math.min(100, n)) }
+
+  function renderCaps(arr){
+    const tK = arr.reduce((s,i)=> s + (Number(i.kcal)||0),0);
+    const tP = arr.reduce((s,i)=> s + (Number(i.prot)||0),0);
+    const tC = arr.reduce((s,i)=> s + (Number(i.carb)||0),0);
+    const tF = arr.reduce((s,i)=> s + (Number(i.fat)||0),0);
+
+    const mK = Number(metaK.value)||0;
+    const mP = Number(metaP.value)||0;
+    const mC = Number(metaC.value)||0;
+    const mF = Number(metaF.value)||0;
+
+    capK.textContent = `${tK} / ${mK}`;
+    capP.textContent = `${tP} / ${mP} g`;
+    capC.textContent = `${tC} / ${mC} g`;
+    capF.textContent = `${tF} / ${mF} g`;
+
+    barK.style.width = clampPct(mK? (tK/mK*100):0)+"%";
+    barP.style.width = clampPct(mP? (tP/mP*100):0)+"%";
+    barC.style.width = clampPct(mC? (tC/mC*100):0)+"%";
+    barF.style.width = clampPct(mF? (tF/mF*100):0)+"%";
+  }
+
+  function renderDia(){
+    const d = dia.value;
+    const arr = getDiaData(d);
+    lista.innerHTML = '';
+    if(!arr.length){
+      vazio.hidden = false; totais.hidden = true; renderCaps(arr); return;
+    }
+    vazio.hidden = true;
+
+    // totais chips
+    const totalK = arr.reduce((s,i)=> s + (Number(i.kcal)||0),0);
+    const totalP = arr.reduce((s,i)=> s + (Number(i.prot)||0),0);
+    const totalC = arr.reduce((s,i)=> s + (Number(i.carb)||0),0);
+    const totalF = arr.reduce((s,i)=> s + (Number(i.fat)||0),0);
+    totais.innerHTML = `
+      <span class="chip">Refeições: <b>${arr.length}</b></span>
+      <span class="chip">Calorias: <b>${totalK}</b> kcal</span>
+      <span class="chip">P: <b>${totalP}</b> g</span>
+      <span class="chip">C: <b>${totalC}</b> g</span>
+      <span class="chip">G: <b>${totalF}</b> g</span>
+    `;
+    totais.hidden = false;
+
+    renderCaps(arr);
+
+    arr.forEach((it,idx)=>{
+      const row = document.createElement('div');
+      row.className = 'item';
+
+      // seletor de variante se existir
+      let varianteHTML = '';
+      if (Array.isArray(it.variantes) && it.variantes.length){
+        const opts = it.variantes.map((v,i)=>`<option value="${i}" ${i===(it.varEscolhida||0)?'selected':''}>${v.nome}</option>`).join('');
+        varianteHTML = `<div class="meta">Opção: <select data-var="${idx}">${opts}</select></div>`;
+      }
+
+      row.innerHTML = `
+        <div>
+          <div class="name">${it.nome} <span class="meta">• ${it.categoria}</span></div>
+          <div class="meta">${it.hora} • ${it.kcal||0} kcal • P ${it.prot||0}g • C ${it.carb||0}g • G ${it.fat||0}g${it.obs?` • ${it.obs.replace(/</g,'&lt;')}`:''}</div>
+          ${varianteHTML}
+        </div>
+        <div class="meta">#${idx+1}</div>
+        <div class="right">
+          <button class="ghost" data-edit="${idx}">Editar</button>
+          <button class="danger" data-del="${idx}">Apagar</button>
+        </div>`;
+      lista.appendChild(row);
+    })
+  }
+
+  function applyVariant(dIndex, vIndex){
+    const d = dia.value; const arr = getDiaData(d);
+    const it = arr[dIndex];
+    if(!it || !it.variantes) return;
+    const v = it.variantes[vIndex];
+    it.varEscolhida = Number(vIndex);
+    it.kcal = v.kcal; it.prot = v.prot; it.carb = v.carb; it.fat = v.fat;
+    setDiaData(d,arr); renderDia();
+  }
+
+  function addItem(o){
+    const d = dia.value; const arr = getDiaData(d);
+    arr.push(o); setDiaData(d, arr); renderDia();
+  }
+
+  // Eventos gerais
+  document.body.addEventListener('change', (e)=>{
+    const varIdx = e.target.getAttribute('data-var');
+    if(varIdx!==null){ applyVariant(Number(varIdx), Number(e.target.value)); }
+  });
+
+  $('#add').onclick = ()=>{
+    const o = {
+      nome: (nome.value||'Sem nome').trim(),
+      categoria: cat.value,
+      hora: hora.value || fmtTime().slice(0,5),
+      kcal: Number(kcal.value)||0,
+      prot: Number(prot.value)||0,
+      carb: Number(carb.value)||0,
+      fat: Number(fat.value)||0,
+      obs: (obs.value||'').trim()
+    }
+    addItem(o);
+    nome.value=''; kcal.value=''; prot.value=''; carb.value=''; fat.value=''; obs.value=''; hora.value=fmtTime().slice(0,5); nome.focus();
+  }
+
+  document.body.addEventListener('click', (e)=>{
+    const del = e.target.getAttribute('data-del');
+    const edit = e.target.getAttribute('data-edit');
+    if(del!==null){
+      const d = dia.value; const arr = getDiaData(d);
+      arr.splice(Number(del),1); setDiaData(d,arr); renderDia();
+    }
+    if(edit!==null){
+      const d = dia.value; const arr = getDiaData(d);
+      const i = Number(edit); const it = arr[i];
+      const novoNome = prompt('Nome', it.nome)||it.nome;
+      const novaCat = prompt('Categoria (Café/Almoço/Janta/Lanche)', it.categoria)||it.categoria;
+      const novaHora = prompt('Hora (HH:MM)', it.hora)||it.hora;
+      const novaK = Number(prompt('Calorias (kcal)', it.kcal)||it.kcal);
+      const novaP = Number(prompt('Proteína (g)', it.prot)||it.prot);
+      const novaC = Number(prompt('Carbo (g)', it.carb)||it.carb);
+      const novaF = Number(prompt('Gordura (g)', it.fat)||it.fat);
+      const novaObs = prompt('Observações', it.obs||'')||it.obs;
+      arr[i] = { ...it, nome:novoNome,categoria:novaCat,hora:novaHora,kcal:novaK,prot:novaP,carb:novaC,fat:novaF,obs:novaObs };
+      setDiaData(d,arr); renderDia();
+    }
+  })
+
+  document.querySelectorAll('.quick').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      addItem({
+        nome:btn.dataset.n,categoria:btn.dataset.c,hora:fmtTime().slice(0,5),kcal:Number(btn.dataset.k)||0,prot:Number(btn.dataset.p)||0,carb:Number(btn.dataset.b)||0,fat:Number(btn.dataset.f)||0,obs:''
+      })
+    })
+  })
+
+  ;['change','input'].forEach(ev=>{
+    metaK.addEventListener(ev, ()=>renderDia());
+    metaP.addEventListener(ev, ()=>renderDia());
+    metaC.addEventListener(ev, ()=>renderDia());
+    metaF.addEventListener(ev, ()=>renderDia());
+  })
+
+  dia.addEventListener('change', renderDia);
+
+  $('#apagarDia').onclick = ()=>{
+    if(!confirm('Apagar todas as refeições do dia?')) return;
+    const data = db.load(); delete data[dia.value]; db.save(data); renderDia();
+  }
+
+  // Exportar CSV
+  $('#exportCsv').onclick = ()=>{
+    const data = db.load();
+    const linhas = [['data','nome','categoria','hora','kcal','prot_g','carb_g','fat_g','obs']];
+    Object.entries(data).forEach(([d,arr])=>{
+      arr.forEach(it=>{
+        linhas.push([d,it.nome,it.categoria,it.hora,it.kcal,it.prot,it.carb,it.fat,(it.obs||'').replaceAll('\n',' ')])
+      })
+    })
+    const csv = linhas.map(l=> l.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'diario_refeicoes.csv'; a.click();
+  }
+
+  // Exportar JSON
+  $('#exportJson').onclick = ()=>{
+    const blob = new Blob([JSON.stringify(db.load(),null,2)],{type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'diario_refeicoes.json'; a.click();
+  }
+
+  // Importar JSON
+  $('#importBtn').onclick = ()=> $('#importJson').click();
+  $('#importJson').addEventListener('change', async (e)=>{
+    const file = e.target.files[0]; if(!file) return;
+    const text = await file.text();
+    try{ const obj = JSON.parse(text); if(typeof obj==='object'){ localStorage.setItem(KEY, JSON.stringify(obj)); alert('Importado com sucesso.'); renderDia(); } }
+    catch(err){ alert('Arquivo inválido.'); }
+    e.target.value = '';
+  })
+
+  // Resumo semanal + gráfico simples (sem libs externas)
+  $('#semanaBtn').onclick = ()=>{ semanaSec.hidden = !semanaSec.hidden; if(!semanaSec.hidden) { renderSemana(); drawChart(); } }
+  function getLast7(){
+    const data = db.load();
+    const ref = new Date(dia.value);
+    const dias = [...Array(7)].map((_,i)=>{ const d = new Date(ref); d.setDate(ref.getDate()-i); return d.toISOString().slice(0,10); }).reverse();
+    return dias.map(d=>({
+      d,
+      arr: (data[d]||[]),
+    }));
+  }
+  function renderSemana(){
+    const items = getLast7();
+    semanaLista.innerHTML = '';
+    items.forEach(({d,arr})=>{
+      const k = arr.reduce((s,i)=>s+(Number(i.kcal)||0),0);
+      const p = arr.reduce((s,i)=>s+(Number(i.prot)||0),0);
+      const c = arr.reduce((s,i)=>s+(Number(i.carb)||0),0);
+      const f = arr.reduce((s,i)=>s+(Number(i.fat)||0),0);
+      const div = document.createElement('div'); div.className='item';
+      div.innerHTML = `<div><div class="name">${d}</div><div class="meta">${arr.length} refeição(ões)</div></div><div class="meta"></div><div class="chip">${k} kcal • P ${p}g • C ${c}g • G ${f}g</div>`
+      semanaLista.appendChild(div);
+    })
+  }
+  function drawChart(){
+    const ctx = chartK.getContext('2d');
+    ctx.clearRect(0,0,chartK.width,chartK.height);
+    const DPR = window.devicePixelRatio||1; chartK.width = chartK.clientWidth*DPR; chartK.height = chartK.clientHeight*DPR; ctx.scale(DPR,DPR);
+    const pad = 28; const w = chartK.clientWidth - pad*2; const h = chartK.clientHeight - pad*2;
+    const data = getLast7();
+    const labels = data.map(x=> x.d.slice(5));
+    const kcalArr = data.map(x=> x.arr.reduce((s,i)=>s+(+i.kcal||0),0));
+    const maxK = Math.max(1000, Math.max(...kcalArr, Number(metaK.value)||0));
+    // eixos
+    ctx.strokeStyle = '#ffffff22'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pad, pad); ctx.lineTo(pad, pad+h); ctx.lineTo(pad+w, pad+h); ctx.stroke();
+    // ticks Y
+    ctx.fillStyle = '#9aa3af'; ctx.font = '12px system-ui';
+    for(let i=0;i<=4;i++){ const y = pad + h - h*(i/4); const val = Math.round(maxK*(i/4)); ctx.fillText(val+'kcal', 6, y+4); ctx.globalAlpha=.25; ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(pad+w, y); ctx.stroke(); ctx.globalAlpha=1 }
+    // linha kcal
+    ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 2; ctx.beginPath();
+    kcalArr.forEach((v,i)=>{ const x = pad + w*(i/(kcalArr.length-1||1)); const y = pad + h - (v/maxK)*h; i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+    ctx.stroke();
+    // pontos
+    ctx.fillStyle = '#22c55e';
+    kcalArr.forEach((v,i)=>{ const x = pad + w*(i/(kcalArr.length-1||1)); const y = pad + h - (v/maxK)*h; ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill(); })
+    // labels X
+    ctx.fillStyle = '#9aa3af'; labels.forEach((t,i)=>{ const x = pad + w*(i/(labels.length-1||1)); ctx.fillText(t, x-14, pad+h+16); })
+  }
+
+  // Modelos
+  function renderModelos(){
+    const modelos = modelosStore.load();
+    modeloSel.innerHTML = '';
+    Object.keys(modelos).forEach(k=>{
+      const o = document.createElement('option'); o.value=k; o.textContent=k; modeloSel.appendChild(o);
+    })
+    if(!Object.keys(modelos).length){
+      const o = document.createElement('option'); o.value='Dieta 1.800 kcal (5 refeições)'; o.textContent=o.value; modeloSel.appendChild(o);
+      // salva default
+      if(!modelos['Dieta 1.800 kcal (5 refeições)']){
+        modelos['Dieta 1.800 kcal (5 refeições)'] = plano1800.slice();
+        modelosStore.save(modelos);
+      }
+    }
+  }
+  $('#aplicarModelo').onclick = ()=>{
+    const modelos = modelosStore.load();
+    const nome = modeloSel.value;
+    const arrM = modelos[nome]||plano1800;
+    const d = dia.value; const arr = getDiaData(d);
+    arrM.forEach(x=>arr.push(JSON.parse(JSON.stringify(x))));
+    setDiaData(d,arr); renderDia();
+  }
+  $('#salvarModelo').onclick = ()=>{
+    const nome = prompt('Nome do modelo:'); if(!nome) return;
+    const modelos = modelosStore.load();
+    modelos[nome] = getDiaData(dia.value);
+    modelosStore.save(modelos); renderModelos(); alert('Modelo salvo.');
+  }
+  $('#excluirModelo').onclick = ()=>{
+    const nome = modeloSel.value; if(!nome) return;
+    if(!confirm('Excluir modelo "'+nome+'"?')) return;
+    const modelos = modelosStore.load(); delete modelos[nome]; modelosStore.save(modelos); renderModelos();
+  }
+
+  // Notificações e alertas
+  function notify(title, body){
+    try{ new Notification(title,{ body }); }catch(e){ /* ignora */ }
+  }
+  function timeToMsToday(hhmm){
+    const [h,m] = (hhmm||'00:00').split(':').map(Number);
+    const now = new Date(); const t = new Date(); t.setHours(h,m,0,0);
+    return t - now;
+  }
+  function scheduleForToday(){
+    if(Notification.permission!=='granted'){ alert('Ative as notificações primeiro.'); return; }
+    const arr = getDiaData(dia.value);
+    let scheduled = 0;
+    arr.forEach((it)=>{
+      const diff = timeToMsToday(it.hora);
+      if(diff>500){ // só futuro
+        setTimeout(()=>{ notify('Hora da refeição', `${it.hora} • ${it.nome}`); }, diff);
+        scheduled++;
+      }
+    })
+    alert(scheduled? `Agendadas ${scheduled} notificações para hoje.` : 'Nada para agendar (todos os horários já passaram).');
+  }
+  pedirNotifBtn.onclick = async ()=>{
+    try{
+      const res = await Notification.requestPermission();
+      notifStatus.textContent = 'Notificações: ' + (res==='granted'?'ativas':'inativas');
+    }catch(e){ alert('Seu navegador não suporta notificações.'); }
+  }
+  agendarHojeBtn.onclick = scheduleForToday;
+
+  // Plano 1800 kcal (com variantes)
+  const plano1800 = [
+    {hora:'05:30',categoria:'Lanche',nome:'Pré-treino leve',kcal:200,prot:5,carb:32,fat:6,obs:'banana 100g + 20g aveia + 15g pasta amendoim'},
+    {hora:'08:00',categoria:'Café',nome:'Pós-treino',kcal:420,prot:36,carb:28,fat:15,obs:'3 ovos + pão integral + 30g whey'},
+    {hora:'12:30',categoria:'Almoço',nome:'Prato do almoço',kcal:440,prot:42,carb:38,fat:10,obs:'frango 180g + arroz integral 80g + legumes 100g + azeite 5g'},
+    {hora:'16:00',categoria:'Lanche',nome:'Lanche proteico',kcal:230,prot:28,carb:15,fat:6,obs:'peru 120g OU frango 100g + 2 torradas + queijo 30g',
+      variantes:[
+        {nome:'Peru 120g',kcal:230,prot:28,carb:15,fat:6},
+        {nome:'Frango 100g',kcal:220,prot:25,carb:15,fat:5}
+      ], varEscolhida:0
+    },
+    {hora:'19:30',categoria:'Janta',nome:'Jantar leve',kcal:330,prot:38,carb:20,fat:9,obs:'peixe 200g OU frango 200g + abóbora/batata-doce 100g + salada + azeite 5g',
+      variantes:[
+        {nome:'Peixe 200g',kcal:330,prot:38,carb:20,fat:9},
+        {nome:'Frango 200g',kcal:350,prot:40,carb:20,fat:8}
+      ], varEscolhida:0
+    }
+  ];
+
+  // Modelos default
+  function ensureDefaultModelo(){
+    const modelos = modelosStore.load();
+    if(!modelos['Dieta 1.800 kcal (5 refeições)']){
+      modelos['Dieta 1.800 kcal (5 refeições)'] = plano1800.slice();
+      modelosStore.save(modelos);
+    }
+  }
+
+  // Inicializa
+  function init(){
+    renderDia(); ensureDefaultModelo(); renderModelos();
+    notifStatus.textContent = 'Notificações: ' + (Notification?.permission==='granted'?'ativas':'inativas');
+  }
+  init();
+</script>
+</body>
+</html>
